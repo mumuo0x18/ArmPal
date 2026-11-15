@@ -21,6 +21,44 @@ class RepQualityScorerTest {
     private val template = raiseTrajectory(shoulder, 85f, armLen, shoulderRelative = true)
 
     @Test
+    fun `理想弧上的标准抬臂得高分`() {
+        val ideal = RepQualityScorer.idealArc(80f, left = false, forward = false)
+        val actual = (0..16).map { i ->
+            val deg = 36f + (85f - 36f) * i / 16f
+            val rad = Math.toRadians(deg.toDouble())
+            shoulder + Vec3(
+                kotlin.math.sin(rad).toFloat() * armLen,
+                -kotlin.math.cos(rad).toFloat() * armLen,
+                0f,
+            )
+        }
+        val q = RepQualityScorer.score(ideal, actual, shoulder, armLen)
+        assertTrue("q=$q", q > 0.75f)
+    }
+
+    @Test
+    fun `手写折线不再当作标准抬臂`() {
+        val handwritten = listOf(
+            Vec3(0.00f, -0.30f, 0f),
+            Vec3(0.35f, 0.00f, 0f),
+            Vec3(0.55f, 0.12f, 0f),
+        )
+        val actual = (0..16).map { i ->
+            val deg = 36f + (85f - 36f) * i / 16f
+            val rad = Math.toRadians(deg.toDouble())
+            Vec3(kotlin.math.sin(rad).toFloat(), -kotlin.math.cos(rad).toFloat(), 0f)
+        }
+        val onArc = RepQualityScorer.score(
+            RepQualityScorer.idealArc(80f, left = false, forward = false),
+            actual,
+            Vec3(0f, 0f, 0f),
+            1f,
+        )
+        val onHandwritten = RepQualityScorer.score(handwritten, actual, Vec3(0f, 0f, 0f), 1f)
+        assertTrue("arc=$onArc handwritten=$onHandwritten", onArc > onHandwritten + 0.3f)
+    }
+
+    @Test
     fun `形状完全一致的轨迹得高分`() {
         val actual = raiseTrajectory(shoulder, 85f, armLen, steps = 40) // 时间轴更密
         val q = RepQualityScorer.score(template, actual, shoulder, armLen)

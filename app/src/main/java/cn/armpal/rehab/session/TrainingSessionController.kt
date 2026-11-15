@@ -251,11 +251,15 @@ object TrainingSessionController {
             return
         }
         if (targetSide != null && effectiveStatus != TrackingStatus.LOST) {
-            if (!isNeck && counter.phase != cn.armpal.rehab.analysis.RepPhase.IDLE) {
-                // 采集本次重复的腕点轨迹(供 DTW 质量分;颈部动作无腕轨迹,不评分)
-                val wrist = frame.wristRWorld ?: frame.wristLWorld
+            if (!isNeck && counter.phase != cn.armpal.rehab.analysis.RepPhase.IDLE && head != null) {
+                // 存肩部相对偏移,而不是世界坐标。头在转时肩也在动,
+                // 用结束那一帧的肩去减整段世界轨迹,做对了也会被打成几分。
+                val leftSide = ex.targetJoint.endsWith("_L", ignoreCase = true)
+                val wrist = if (leftSide) frame.wristLWorld else frame.wristRWorld
                 if (wrist != null) {
-                    repTrajectory.add(wrist)
+                    val body = estimator.estimate(head, frame.headYawRad)
+                    val shoulder = if (leftSide) body.shoulderL else body.shoulderR
+                    repTrajectory.add(wrist - shoulder)
                     if (repTrajectory.size > TRAJECTORY_CAP) repTrajectory.removeAt(0)
                 }
             }
@@ -264,7 +268,7 @@ object TrainingSessionController {
             if (event is RepEvent.RepCompleted) {
                 totalReps++
                 message = "第 $totalReps 次完成,最高 ${event.peakDeg.toInt()}°"
-                scoreRepQuality(ex, frame)
+                scoreRepQuality(ex)
 
                 val setDone = counter.count >= ex.reps
                 val hasMoreSets = setIndex + 1 < ex.sets
@@ -310,17 +314,25 @@ object TrainingSessionController {
         }
     }
 
-    /** 对刚完成的一次重复做 DTW 质量评分,并清空轨迹缓冲。 */
-    private fun scoreRepQuality(ex: ExerciseTemplate, frame: cn.armpal.rehab.tracking.TrackingFrame) {
-        val shoulder = frame.headWorld?.let { estimator.estimate(it, frame.headYawRad) }?.let { body ->
-            if (ex.targetJoint.endsWith("_L", ignoreCase = true)) body.shoulderL else body.shoulderR
-        }
-        val wrist = frame.wristRWorld ?: frame.wristLWorld
-        val q = if (shoulder == null || wrist == null) -1f else RepQualityScorer.score(
-            template = templatePoints,
-            actualWorld = repTrajectory.toList(),
-            shoulder = shoulder,
-            armLength = (wrist - shoulder).length.coerceAtLeast(0.2f),
+    /**
+     * 对刚完成的一次重复做质量评分,并清空轨迹缓冲。
+     * 模板用理想抬臂弧,不用 exercises.json 里那条和角度语义不一致的折线。
+     */
+    private fun scoreRepQuality(ex: ExerciseTemplate) {
+        val samples = repTrajectory.toList()
+        val arm = if (samples.isEmpty()) 0f
+        else (samples.sumOf { it.length.toDouble() } / samples.size).toFloat()
+        val forward = (templatePoints.maxOfOrNull { kotlin.math.abs(it.z) } ?: 0f) >
+            (templatePoints.maxOfOrNull { kotlin.math.abs(it.x) } ?: 0f)
+        val q = if (arm < 0.2f) -1f else RepQualityScorer.score(
+            template = RepQualityScorer.idealArc(
+                targetDeg = ex.targetElevationDeg,
+                left = ex.targetJoint.endsWith("_L", ignoreCase = true),
+                forward = forward,
+            ),
+            actualWorld = samples,
+            shoulder = Vec3(0f, 0f, 0f),
+            armLength = arm,
         )
         if (q >= 0f) qualitySamples.add(q)
         repTrajectory.clear()

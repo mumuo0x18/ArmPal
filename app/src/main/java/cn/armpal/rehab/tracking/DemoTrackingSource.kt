@@ -29,6 +29,7 @@ class DemoTrackingSource(
     override val isDemo: Boolean = true
 
     private var startedAtMs = 0L
+    private var epochSeen = -1
     private val estimator = BodyFrameEstimator()
 
     override fun start() {
@@ -40,9 +41,14 @@ class DemoTrackingSource(
     }
 
     override fun currentFrame(timestampMs: Long): TrackingFrame {
+        if (DemoScriptControl.epoch != epochSeen) {
+            epochSeen = DemoScriptControl.epoch
+            startedAtMs = timestampMs
+        }
         if (startedAtMs == 0L) startedAtMs = timestampMs
         val t = ((timestampMs - startedAtMs).coerceAtLeast(0L)) / 1000f
-        val script = scriptAt(t)
+        val script = DemoScriptControl.pinned.value ?: scriptAt(t)
+        DemoScriptControl.noteActive(script)
         val peak = when (script) {
             DemoScript.GOOD -> 85f
             DemoScript.INSUFFICIENT -> 55f

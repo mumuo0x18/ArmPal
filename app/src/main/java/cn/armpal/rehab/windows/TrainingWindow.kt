@@ -26,6 +26,8 @@ import cn.armpal.rehab.content.DemoAvatarInline
 import cn.armpal.rehab.content.ExerciseSelection
 import cn.armpal.rehab.data.SettingsStore
 import cn.armpal.rehab.session.TrainingSessionController
+import cn.armpal.rehab.tracking.DemoScript
+import cn.armpal.rehab.tracking.DemoScriptControl
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.Text
@@ -144,8 +146,14 @@ fun TrainingWindow() {
         )
         Spacer(Modifier.height(16.dp))
 
-        // 3D 示范者(窗口内嵌 SpatialView;臂部动作时跟随实时抬举角摆臂)
+        // 蓝臂自己做目标动作,白臂是用户。做错时两臂分开。
         if (!neck) {
+            Text(
+                text = "蓝臂是示范,白臂是你。跟上它,重合就是做对了",
+                fontSize = 18.sp,
+                color = AccentBlue,
+            )
+            Spacer(Modifier.height(6.dp))
             DemoAvatarInline()
             Spacer(Modifier.height(12.dp))
         }
@@ -159,6 +167,32 @@ fun TrainingWindow() {
             fontSize = 18.sp,
             color = if (state.demoMode) AccentAmber else TextSecondary,
         )
+        if (state.demoMode) {
+            val pinned by DemoScriptControl.pinned.collectAsState()
+            val active by DemoScriptControl.active.collectAsState()
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "路演请点一个脚本,动作会马上重来",
+                fontSize = 16.sp,
+                color = TextSecondary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoScriptButton("自动轮换", pinned == null) { DemoScriptControl.pin(null) }
+                DemoScriptButton("达标", pinned == DemoScript.GOOD) { DemoScriptControl.pin(DemoScript.GOOD) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoScriptButton("故意不够", pinned == DemoScript.INSUFFICIENT) {
+                    DemoScriptControl.pin(DemoScript.INSUFFICIENT)
+                }
+                DemoScriptButton("左右不对称", pinned == DemoScript.ASYMMETRIC) {
+                    DemoScriptControl.pin(DemoScript.ASYMMETRIC)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(text = demoScriptHint(active), fontSize = 16.sp, color = AccentAmber)
+        }
 
         // —— 训练位锚点(行为设计:到点到位;状态 + 设置/找回,降级不阻断)——
         Spacer(Modifier.height(14.dp))
@@ -188,6 +222,25 @@ fun TrainingWindow() {
             }
         }
     }
+}
+
+@Composable
+private fun DemoScriptButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors().copy(
+            containerColor = if (selected) AccentAmber else TrackBackground,
+            contentColor = if (selected) Color(0xFF1A1408) else TextPrimary,
+        ),
+    ) {
+        Text(text = label, fontSize = 16.sp)
+    }
+}
+
+private fun demoScriptHint(script: DemoScript): String = when (script) {
+    DemoScript.GOOD -> "当前:抬到位,应当变绿并计数"
+    DemoScript.INSUFFICIENT -> "当前:故意只抬到一半,应当提示再抬高,且不计次"
+    DemoScript.ASYMMETRIC -> "当前:右臂到位、左臂偏低,看侧窗左右差"
 }
 
 @Composable

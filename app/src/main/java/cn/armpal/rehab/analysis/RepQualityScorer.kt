@@ -1,5 +1,8 @@
 package cn.armpal.rehab.analysis
 
+import kotlin.math.cos
+import kotlin.math.sin
+
 /**
  * 单次重复的动作质量评分(纯 Kotlin,可 JVM 单测)。
  *
@@ -8,6 +11,27 @@ package cn.armpal.rehab.analysis
  * 只用于报告页展示,不用于实时打断(开发文档 §4.4)。
  */
 object RepQualityScorer {
+
+    /**
+     * 一次抬臂的理想弧,和演示腕点公式一致:方向 (sin e, -cos e),0° 向下。
+     *
+     * 采样从离开 IDLE(约 0.45×目标角)才开始,所以模板也从这里起到目标角,
+     * 避免和「从垂下画到过头」的手写折线比较后,做对了也只有几分。
+     * 点是肩部相对、臂长为 1 的方向。
+     */
+    fun idealArc(targetDeg: Float, left: Boolean, forward: Boolean): List<Vec3> {
+        val start = (targetDeg * 0.45f).coerceAtLeast(0f)
+        val end = targetDeg.coerceAtLeast(start + 5f).coerceAtMost(170f)
+        val side = if (left) -1f else 1f
+        val steps = 12
+        return (0..steps).map { i ->
+            val deg = start + (end - start) * i / steps
+            val rad = Math.toRadians(deg.toDouble())
+            val y = -cos(rad).toFloat()
+            val swing = sin(rad).toFloat()
+            if (forward) Vec3(0f, y, swing) else Vec3(side * swing, y, 0f)
+        }
+    }
 
     /** 一次重复的质量分;无模板或空轨迹返回 -1(未评分)。 */
     fun score(

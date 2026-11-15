@@ -43,6 +43,8 @@ fun HomeStage() {
     val navigator = LocalSpatialNavigator.current
     val context = LocalContext.current
 
+    TrainingSpotRing()
+
     // 免责声明:首次启动必须确认(PRD §5)。状态放 DisclaimerStore(训练窗渲染 gate,这里决定开窗策略)
     LaunchedEffect(Unit) {
         DisclaimerStore.accepted = SettingsStore.disclaimerAccepted(context).first()
