@@ -42,6 +42,7 @@ fun ReportWindow() {
     val recent by TrainingRepository.recent.collectAsState()
 
     var voiceOn by remember { mutableStateOf(true) }
+    var cardHint by remember { mutableStateOf("点「生成家属卡片」,保存到相册并分享给家人") }
     LaunchedEffect(Unit) {
         voiceOn = SettingsStore.voiceEnabled(context).first()
         SpatialVoiceGuide.enabled = voiceOn
@@ -151,7 +152,11 @@ fun ReportWindow() {
                                 it.date == LocalDate.now().toString() && it.demoMode
                             },
                         )
-                        CardExporter.export(context, card)?.let { uri ->
+                        val uri = CardExporter.export(context, card)
+                        if (uri == null) {
+                            cardHint = "卡片保存失败,请检查存储空间"
+                        } else {
+                            cardHint = "卡片已保存到相册,正在打开分享"
                             CardExporter.share(context, uri)
                         }
                     }
@@ -174,7 +179,7 @@ fun ReportWindow() {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "家属分享卡片将在后续版本上线",
+            text = cardHint,
             fontSize = 15.sp,
             color = TextSecondary,
         )

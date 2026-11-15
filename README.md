@@ -18,20 +18,21 @@
 - **追踪**:`HandTrackingProvider`(手部 26 关节)+ `HMDTrackingProvider`(头显位姿,用于肩部估计与 yaw 旋转)
 - 目标平台:PICO Space Pro · PICO OS 6;开发验证以 PICO Emulator 为主
 
-## 当前实现状态(2026-11-14 W2 进行中)
+## 当前实现状态(2026-11-15 功能冻结)
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | 三窗渲染 + 摆放 | ✅ | 声明 + 顺序打开 + `Placement.left/right` 相对主窗摆放 |
 | 追踪接入 | ✅ | 手部 + 头显 Provider;权限授权后自动重启;丢失 >500ms 降级 |
-| 单动作闭环 | ✅ 核心链路 | 抬举角 → 反馈色 → 状态机计数 → 三窗联动(示范者仍为文案/仪表,3D 真人模型 W3) |
-| 无真机演示 | ✅ | 6 秒无有效手部数据自动切"演示模式",按脚本注入达标/不足/不对称三种轨迹 |
-| 动作模板库 | ✅ 加载器 | `exercises.json` → `ExerciseRepository`;JSON 可扩展(见下) |
-| 本地存储 / 报告持久化 | ⏳ W2.5 | 当前报告窗为内存态 |
-| 语音/空间音频 | ⏳ W3 | |
-| 空间锚点 streak | ⏳ W3 | |
+| 动作闭环 | ✅ | 5 个动作(抬臂/前平举/左臂/颈部左右转/点头);抬举角 → 反馈色 → 计数 → 三窗联动 |
+| 3D 示范者 | ✅ | 几何体人形,与仪表同源驱动。真人 Tripo 模型需报名 token,未替换 |
+| 无真机演示 | ✅ | 6 秒无有效手部数据自动切演示脚本;演示会话不写入统计 |
+| 本地存储 / 报告 | ✅ | Room 会话 + DataStore 设置;周报、连续天数、首次免责声明 |
+| 家属卡片 | ✅ | 本机绘制并写入相册,再走系统分享;报告窗不再写"后续版本" |
+| 语音引导 | ✅ TTS | 系统中文 TTS,失败则只留文字。空间声道方向反馈未做 |
+| 训练位锚点 | ✅ 代码 | 创建/找回/降级;真机 5 米找回尚未复验 |
 
-算法与追踪均为端侧处理;`analysis/` 包无 SDK 依赖,JVM 单测 31 个全绿。
+算法与追踪均为端侧处理;`analysis/` 与聚合逻辑无 SDK 依赖,JVM 单测 49 个全绿。
 
 ## 架构
 
@@ -68,10 +69,9 @@ app/src/main/java/cn/armpal/rehab/
 ├─ tracking/      # TrackingSource 抽象、PicoTrackingSource(手+HMD)、DemoTrackingSource、权限运行时
 ├─ analysis/      # 核心算法(纯 Kotlin,可单测):角度/状态机计数/DTW/肩部估计
 ├─ session/       # TrainingSessionController(状态中枢)+ SessionState
-├─ anchor/        # (W3)训练位空间锚点
-├─ data/          # (W2.5)Room / DataStore
-├─ audio/         # (W3)语音引导 + 空间音频
-└─ ui/            # (W4)主题/通用组件
+├─ anchor/        # 训练位空间锚点(创建/找回/降级)
+├─ data/          # Room 会话、DataStore 设置、周报聚合、家属卡片
+└─ audio/         # TTS 语音引导(无引擎时静默降级)
 ```
 
 ## 快速开始
@@ -120,7 +120,7 @@ pico-cli capture screenshot    # 截图验证
 
 应用仅申请:
 - `com.picovr.permission.HAND_TRACKING` — 手部追踪(Full Space)
-- `SPATIAL_ANCHOR` — 训练位锚点(完整版启用,W3)
+- 空间锚点 — 训练位创建与找回(6.2.8 无单独权限字符串;失败时降级为手动开始)
 
 手部追踪与训练数据全部**端侧处理、本地存储**,不联网上传;`android:allowBackup="false"`。
 
@@ -155,7 +155,7 @@ pico-cli capture screenshot    # 截图验证
 |---|---|
 | `id` | 唯一标识(用作动作库 key) |
 | `name` | 主窗展示名 |
-| `targetJoint` | 作用侧:`WRIST_R` / `WRIST_L`(以右手为主,后续可扩展 `HEAD`) |
+| `targetJoint` | `WRIST_R` / `WRIST_L` / `HEAD_YAW` / `HEAD_PITCH`(颈部用头显姿态,不看手腕) |
 | `targetElevationDeg` | 达标抬举角,**0°=自然垂下,90°=侧平举,180°=过头** |
 | `reps` / `sets` / `restSec` | 目标次数 / 组数 / 组间休息(秒) |
 | `holdMs` | 顶点保持时长(毫秒);状态机要求 ≥ 该值才计一次 |
@@ -192,8 +192,9 @@ pico-cli capture screenshot    # 截图验证
 | 2026-11-14 | **W3 扩展落地 ✅** | 动作库 5 个(含颈部 HEAD_YAW/HEAD_PITCH,头显姿态驱动计数,模拟器实测 42°≥40° 计数)、动作选择 chips(选中高亮+rebind+持久化)、锚点训练位 UI(创建/找回/降级)、TTS 语音引导(模拟器无 TTS 引擎静默降级)、3D 几何体示范者(与仪表同源驱动) |
 | 2026-11-14 | **W4 家属卡片 ✅** | Canvas 原生绘制 1080×1440 品牌卡片 → MediaStore Pictures/ArmPal → 系统分享面板(模拟器实测:文件落盘 89KB、Chooser 弹出);含免责声明与"数据仅存本机" |
 | 2026-11-14 | **W5 素材草稿 ✅** | `tools/gen_assets.py`(uv+Pillow)程序化生成符合 VibeLab 规格的图标/海报/详情图(56~239KB,均在限制内);终稿可替换后重跑 |
-| (待) | 示范者视觉调优 | 机制就位(编译+静默降级),面板摆放/比例需 W4 视觉审计专时段迭代 |
-| (待) | TTS/锚点真机验证 | 模拟器无 TTS 引擎(静默降级);锚点找回需真实感知环境 |
+| 2026-11-15 | **功能冻结复验** | `testDebugUnitTest` 49 个全绿(UP-TO-DATE 复跑);报告窗去掉"家属卡片后续版本"的过时文案,改为保存/分享结果提示 |
+| (待真机) | TTS / 锚点找回 | 模拟器无中文 TTS 引擎,语音静默降级;锚点 5 米找回需要真实空间 |
+| (待用户) | 参赛提交 | 11/25 占位提交和 12/19 冻结 Commit ID 需要报名 `submitCode`,代码侧不再改功能 |
 
 ## Roadmap
 
@@ -201,5 +202,5 @@ pico-cli capture screenshot    # 截图验证
 - [x] W2:单动作核心闭环(坐姿抬臂):跟随 → 纠正 → 计数 → 反馈(示范者为文案/仪表,3D 真人模型 W3)
 - [x] W2.5:本地存储(Room/DataStore)+ 30min soak + 报告窗持久化 + 30 分钟稳定性(11/25 提交占位版)
 - [x] W3:动作库 3–5 个 + 空间锚点打卡 streak + 语音引导 + 3D 示范者
-- [x] W4:家属卡片导出 + 适老化 UI 主体(视觉审计与示范者调优待专时段) + 家属报告卡片导出
-- [ ] W5:素材/视频/文档 + 冻结提交
+- [x] W4:适老对比度 + 家属报告卡片导出 + 3D 示范者视觉调优
+- [x] W5:图标/海报/详情图 + 88 秒演示视频 + AI 使用说明 + 干净设备终验(参赛通道提交留给报名后)
