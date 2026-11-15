@@ -75,13 +75,21 @@ class DemoTrackingSource(
         )
     }
 
-    /** 每 15 秒切换一个脚本(GOOD → INSUFFICIENT → ASYMMETRIC)。 */
-    private fun scriptAt(seconds: Float): DemoScript =
-        when (((seconds / 15f).toInt()) % 3) {
+    /**
+     * 没人点按钮时,开场先做错、再做对、再看左右差,各 8 秒。
+     * 评委不用转头、也不用找按钮,就能在前 30 秒看到纠正。
+     * 之后才按 15 秒轮换。点了按钮则走锁定脚本,不进这里。
+     */
+    private fun scriptAt(seconds: Float): DemoScript = when {
+        seconds < INTRO_SLICE -> DemoScript.INSUFFICIENT
+        seconds < INTRO_SLICE * 2 -> DemoScript.GOOD
+        seconds < INTRO_SLICE * 3 -> DemoScript.ASYMMETRIC
+        else -> when ((((seconds - INTRO_SLICE * 3) / 15f).toInt()) % 3) {
             0 -> DemoScript.GOOD
             1 -> DemoScript.INSUFFICIENT
             else -> DemoScript.ASYMMETRIC
         }
+    }
 
     /**
      * 单次重复的 5 秒节奏:抬 1.5s → 保持 1.0s → 放 1.5s → 休息 1.0s。
@@ -108,6 +116,7 @@ class DemoTrackingSource(
         from + (to - from) * t.coerceIn(0f, 1f)
 
     companion object {
+        private const val INTRO_SLICE = 8f
         private const val CYCLE_SEC = 5f
         private const val RAISE_SEC = 1.5f
         private const val HOLD_SEC = 1.0f

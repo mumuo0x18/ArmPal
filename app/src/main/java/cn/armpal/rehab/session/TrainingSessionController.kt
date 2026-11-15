@@ -268,7 +268,7 @@ object TrainingSessionController {
             if (event is RepEvent.RepCompleted) {
                 totalReps++
                 message = "第 $totalReps 次完成,最高 ${event.peakDeg.toInt()}°"
-                scoreRepQuality(ex)
+                scoreRepQuality(ex, event.peakDeg)
 
                 val setDone = counter.count >= ex.reps
                 val hasMoreSets = setIndex + 1 < ex.sets
@@ -318,13 +318,13 @@ object TrainingSessionController {
      * 对刚完成的一次重复做质量评分,并清空轨迹缓冲。
      * 模板用理想抬臂弧,不用 exercises.json 里那条和角度语义不一致的折线。
      */
-    private fun scoreRepQuality(ex: ExerciseTemplate) {
+    private fun scoreRepQuality(ex: ExerciseTemplate, peakDeg: Float) {
         val samples = repTrajectory.toList()
         val arm = if (samples.isEmpty()) 0f
         else (samples.sumOf { it.length.toDouble() } / samples.size).toFloat()
         val forward = (templatePoints.maxOfOrNull { kotlin.math.abs(it.z) } ?: 0f) >
             (templatePoints.maxOfOrNull { kotlin.math.abs(it.x) } ?: 0f)
-        val q = if (arm < 0.2f) -1f else RepQualityScorer.score(
+        val shape = if (arm < 0.2f) -1f else RepQualityScorer.score(
             template = RepQualityScorer.idealArc(
                 targetDeg = ex.targetElevationDeg,
                 left = ex.targetJoint.endsWith("_L", ignoreCase = true),
@@ -334,6 +334,7 @@ object TrainingSessionController {
             shoulder = Vec3(0f, 0f, 0f),
             armLength = arm,
         )
+        val q = RepQualityScorer.penalizeShortfall(shape, peakDeg, ex.targetElevationDeg)
         if (q >= 0f) qualitySamples.add(q)
         repTrajectory.clear()
     }

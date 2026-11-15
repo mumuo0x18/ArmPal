@@ -98,7 +98,11 @@ fun TrainingWindow() {
             val pinned by DemoScriptControl.pinned.collectAsState()
             val active by DemoScriptControl.active.collectAsState()
             Spacer(Modifier.height(8.dp))
-            Text(text = "路演请点一个脚本,动作会马上重来", fontSize = 16.sp, color = TextSecondary)
+            Text(
+                text = "不用点按钮。开场先做错,再做对,再看左右差",
+                fontSize = 16.sp,
+                color = TextSecondary,
+            )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DemoScriptButton("自动轮换", pinned == null) { DemoScriptControl.pin(null) }
@@ -160,6 +164,19 @@ fun TrainingWindow() {
             fontSize = 32.sp,
             color = feedbackColor(state.feedback),
         )
+        if (!neck) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = liveCorrection(state),
+                fontSize = 22.sp,
+                color = feedbackColor(state.feedback),
+            )
+            Text(
+                text = "肩的位置按头显估算,不是医学测量",
+                fontSize = 14.sp,
+                color = TextSecondary,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = state.lastMessage,
@@ -234,9 +251,24 @@ private fun DemoScriptButton(label: String, selected: Boolean, onClick: () -> Un
 }
 
 private fun demoScriptHint(script: DemoScript): String = when (script) {
-    DemoScript.GOOD -> "当前:抬到位,应当变绿并计数"
-    DemoScript.INSUFFICIENT -> "当前:故意只抬到一半,应当提示再抬高,且不计次"
-    DemoScript.ASYMMETRIC -> "当前:右臂到位、左臂偏低,看侧窗左右差"
+    DemoScript.GOOD -> "现在是做对:应当变绿并计数"
+    DemoScript.INSUFFICIENT -> "现在是做错:应当提示再抬高,且不计次"
+    DemoScript.ASYMMETRIC -> "现在是左右不齐:右臂到位,左臂偏低"
+}
+
+/** 主窗上的纠正,不转头也能看见。侧窗仍是同一组数字。 */
+private fun liveCorrection(state: cn.armpal.rehab.session.SessionState): String {
+    val leftExercise = state.exercise?.targetJoint?.endsWith("_L", ignoreCase = true) == true
+    val primary = if (leftExercise) state.elevationL else state.elevationR
+    val name = if (leftExercise) "左臂" else "右臂"
+    val gap = primary?.let { (state.targetDeg - it).coerceAtLeast(0f) }
+    val other = if (leftExercise) state.elevationR else state.elevationL
+    val diff = if (primary != null && other != null) kotlin.math.abs(primary - other) else null
+    return buildString {
+        append("$name ${primary?.toInt()?.toString() ?: "--"}°")
+        append(if (gap != null && gap > 1f) ",还差 ${gap.toInt()}°" else if (primary != null) ",已到目标" else "")
+        if (diff != null) append("  ·  左右差 ${diff.toInt()}°")
+    }
 }
 
 @Composable

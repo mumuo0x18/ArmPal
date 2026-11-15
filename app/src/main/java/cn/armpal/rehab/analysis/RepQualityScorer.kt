@@ -49,6 +49,18 @@ object RepQualityScorer {
         return if (q.isFinite()) q else -1f
     }
 
+    /**
+     * 形状分再乘完成度。只抬到一半时弧线形状仍然像,不能因此显示成高分。
+     * 到达目标的 90% 以上不打折;更低时按比例的平方下降,低于 75% 时最高 35 分。
+     */
+    fun penalizeShortfall(shape: Float, peakDeg: Float, targetDeg: Float): Float {
+        if (shape < 0f) return shape
+        val ratio = (peakDeg / targetDeg.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        if (ratio >= 0.9f) return shape
+        val scaled = (shape * ratio * ratio).coerceIn(0f, 1f)
+        return if (ratio < 0.75f) scaled.coerceAtMost(0.35f) else scaled
+    }
+
     /** 多次重复的平均分;-1 = 全部未评分。 */
     fun average(scores: List<Float>): Float {
         val valid = scores.filter { it in 0f..1f }

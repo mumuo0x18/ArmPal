@@ -59,6 +59,17 @@ class RepQualityScorerTest {
     }
 
     @Test
+    fun `抬到位不因完成度打折`() {
+        assertEquals(0.92f, RepQualityScorer.penalizeShortfall(0.92f, 85f, 80f), 1e-4f)
+    }
+
+    @Test
+    fun `只抬到一半时质量分明显变低`() {
+        val q = RepQualityScorer.penalizeShortfall(0.95f, 55f, 80f)
+        assertTrue("q=$q", q <= 0.35f)
+    }
+
+    @Test
     fun `形状完全一致的轨迹得高分`() {
         val actual = raiseTrajectory(shoulder, 85f, armLen, steps = 40) // 时间轴更密
         val q = RepQualityScorer.score(template, actual, shoulder, armLen)

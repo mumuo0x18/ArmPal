@@ -23,6 +23,8 @@ import cn.armpal.rehab.data.DailyCardData
 import cn.armpal.rehab.data.SettingsStore
 import cn.armpal.rehab.data.TrainingRepository
 import cn.armpal.rehab.data.WeekAggregator
+import cn.armpal.rehab.analysis.RepPhase
+import cn.armpal.rehab.session.FeedbackLevel
 import cn.armpal.rehab.session.TrainingSessionController
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Text
@@ -84,10 +86,18 @@ fun ReportWindow() {
         )
         if (state.sessionAvgQuality >= 0f) {
             Text(
-                text = "动作质量 ${(state.sessionAvgQuality * 100).toInt()} 分",
+                text = "已计次的动作质量 ${(state.sessionAvgQuality * 100).toInt()} 分",
                 fontSize = 20.sp,
                 color = AccentBlue,
             )
+            val lifting = state.phase == RepPhase.RAISING || state.phase == RepPhase.HOLD
+            if (lifting && (state.feedback == FeedbackLevel.TOO_LOW || state.feedback == FeedbackLevel.PARTIAL)) {
+                Text(
+                    text = "这一下还没到目标,不计次,也不会计入这个分数",
+                    fontSize = 18.sp,
+                    color = AccentAmber,
+                )
+            }
         }
         if (state.restingSecLeft > 0) {
             Text(
@@ -109,6 +119,10 @@ fun ReportWindow() {
         val realCount = todaySessions.size
         Text(
             text = when {
+                state.demoMode && todayPersistedReps == 0 ->
+                    "上面的次数是演示,不写入今天和本周。真实手势才会记录"
+                state.demoMode ->
+                    "本场是演示,上面的次数不写入今天。已记录真实训练 $todayPersistedReps 次"
                 todayPersistedReps == 0 && demoCount == 0 -> "今天还没有训练记录"
                 realCount == 0 && demoCount > 0 -> "今天有 ${demoCount} 场演示训练(不计入统计)"
                 demoCount > 0 -> "今天已记录 $todayPersistedReps 次(${realCount} 场,另有 ${demoCount} 场演示)"
