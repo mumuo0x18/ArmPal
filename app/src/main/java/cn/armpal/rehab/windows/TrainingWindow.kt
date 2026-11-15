@@ -94,7 +94,29 @@ fun TrainingWindow() {
             fontSize = 20.sp,
             color = TextSecondary,
         )
-        Spacer(Modifier.height(18.dp))
+        if (state.demoMode) {
+            val pinned by DemoScriptControl.pinned.collectAsState()
+            val active by DemoScriptControl.active.collectAsState()
+            Spacer(Modifier.height(8.dp))
+            Text(text = "路演请点一个脚本,动作会马上重来", fontSize = 16.sp, color = TextSecondary)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoScriptButton("自动轮换", pinned == null) { DemoScriptControl.pin(null) }
+                DemoScriptButton("达标", pinned == DemoScript.GOOD) { DemoScriptControl.pin(DemoScript.GOOD) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DemoScriptButton("故意不够", pinned == DemoScript.INSUFFICIENT) {
+                    DemoScriptControl.pin(DemoScript.INSUFFICIENT)
+                }
+                DemoScriptButton("左右不对称", pinned == DemoScript.ASYMMETRIC) {
+                    DemoScriptControl.pin(DemoScript.ASYMMETRIC)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(text = demoScriptHint(active), fontSize = 16.sp, color = AccentAmber)
+        }
+        Spacer(Modifier.height(12.dp))
 
         if (state.restingSecLeft > 0) {
             // 组间休息倒计时
@@ -154,7 +176,7 @@ fun TrainingWindow() {
                 color = AccentBlue,
             )
             Spacer(Modifier.height(6.dp))
-            DemoAvatarInline()
+            DemoAvatarInline(height = 220.dp)
             Spacer(Modifier.height(12.dp))
         }
 
@@ -167,32 +189,6 @@ fun TrainingWindow() {
             fontSize = 18.sp,
             color = if (state.demoMode) AccentAmber else TextSecondary,
         )
-        if (state.demoMode) {
-            val pinned by DemoScriptControl.pinned.collectAsState()
-            val active by DemoScriptControl.active.collectAsState()
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "路演请点一个脚本,动作会马上重来",
-                fontSize = 16.sp,
-                color = TextSecondary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DemoScriptButton("自动轮换", pinned == null) { DemoScriptControl.pin(null) }
-                DemoScriptButton("达标", pinned == DemoScript.GOOD) { DemoScriptControl.pin(DemoScript.GOOD) }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DemoScriptButton("故意不够", pinned == DemoScript.INSUFFICIENT) {
-                    DemoScriptControl.pin(DemoScript.INSUFFICIENT)
-                }
-                DemoScriptButton("左右不对称", pinned == DemoScript.ASYMMETRIC) {
-                    DemoScriptControl.pin(DemoScript.ASYMMETRIC)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(text = demoScriptHint(active), fontSize = 16.sp, color = AccentAmber)
-        }
 
         // —— 训练位锚点(行为设计:到点到位;状态 + 设置/找回,降级不阻断)——
         Spacer(Modifier.height(14.dp))
