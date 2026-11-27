@@ -13,7 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +28,7 @@ import cn.armpal.rehab.anchor.AnchorManager
 import cn.armpal.rehab.content.DemoAvatarInline
 import cn.armpal.rehab.content.ExerciseSelection
 import cn.armpal.rehab.data.SettingsStore
+import cn.armpal.rehab.session.CalibrationPhase
 import cn.armpal.rehab.session.TrainingSessionController
 import cn.armpal.rehab.tracking.DemoScript
 import cn.armpal.rehab.tracking.DemoScriptControl
@@ -201,6 +205,8 @@ fun TrainingWindow() {
             Text(text = "今日目标已完成 🎉", fontSize = 24.sp, color = AccentGreen)
             Spacer(Modifier.height(8.dp))
         }
+        SessionControls(state)
+        Spacer(Modifier.height(8.dp))
         Text(
             text = trackingText(state.tracking, state.demoMode),
             fontSize = 18.sp,
@@ -219,6 +225,8 @@ fun TrainingWindow() {
         }
         Text(text = anchorText, fontSize = 16.sp, color = TextSecondary)
         Spacer(Modifier.height(6.dp))
+        CalibrationRow(state)
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = {
@@ -233,6 +241,75 @@ fun TrainingWindow() {
             ) {
                 Text(text = "这里设为训练位", fontSize = 16.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun SessionControls(state: cn.armpal.rehab.session.SessionState) {
+    var confirmRestart by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.restingSecLeft > 0) {
+            Button(onClick = { TrainingSessionController.skipRest() }) {
+                Text(text = "跳过休息", fontSize = 16.sp)
+            }
+        }
+        if (state.paused) {
+            Button(onClick = { TrainingSessionController.resume() }) {
+                Text(text = "继续", fontSize = 16.sp)
+            }
+        } else if (!state.sessionCompleted) {
+            Button(onClick = { TrainingSessionController.pause() }) {
+                Text(text = "暂停", fontSize = 16.sp)
+            }
+        }
+        if (!state.sessionCompleted && state.totalReps > 0) {
+            Button(onClick = { TrainingSessionController.endSession() }) {
+                Text(text = "结束本场", fontSize = 16.sp)
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Button(
+        onClick = {
+            if (confirmRestart) {
+                TrainingSessionController.reset()
+                confirmRestart = false
+            } else {
+                confirmRestart = true
+            }
+        },
+        colors = ButtonDefaults.buttonColors().copy(
+            containerColor = if (confirmRestart) AccentAmber else TrackBackground,
+            contentColor = if (confirmRestart) Color(0xFF1A1408) else TextPrimary,
+        ),
+    ) {
+        Text(text = if (confirmRestart) "再点一次,重新开始" else "重新开始", fontSize = 16.sp)
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { PanelVisibility.correctOpen = !PanelVisibility.correctOpen }) {
+            Text(text = if (PanelVisibility.correctOpen) "侧窗:开" else "侧窗:关", fontSize = 16.sp)
+        }
+        Button(onClick = { PanelVisibility.reportOpen = !PanelVisibility.reportOpen }) {
+            Text(text = if (PanelVisibility.reportOpen) "报告:开" else "报告:关", fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun CalibrationRow(state: cn.armpal.rehab.session.SessionState) {
+    val text = when (state.calibration) {
+        CalibrationPhase.SAMPLING -> "正在校准 ${(state.calibrationProgress * 100).toInt()}%"
+        CalibrationPhase.OK -> "肩位已校准,角度会更接近你"
+        CalibrationPhase.FAILED -> "这次没测准,按原来的肩位继续"
+        CalibrationPhase.IDLE -> "还没校准,肩位按头显估算"
+    }
+    Text(text = text, fontSize = 16.sp, color = TextSecondary)
+    Spacer(Modifier.height(6.dp))
+    if (!state.demoMode && state.calibration != CalibrationPhase.SAMPLING) {
+        Button(onClick = { TrainingSessionController.startCalibration() }) {
+            Text(text = "校准一下,更准(可选)", fontSize = 16.sp)
         }
     }
 }

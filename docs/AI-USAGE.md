@@ -6,7 +6,8 @@
 
 | 工具 | 用途 |
 |---|---|
-| **ZCode**(GLM 系列模型) | 全程主力 AI Agent:规划、编码、代码评审、构建调试、模拟器端到端验证、文档 |
+| **ZCode**(GLM 系列模型) | 11/14–11/15 主力:规划、编码、评审、模拟器验证、文档 |
+| **DeepSeek Harness** | 11/28 起继续开发:会话控制、报告 7 日柱、校准接线、空间提示音、打包 |
 | **PICO CLI 0.7.0**(`@picoxr/pico-cli`) | 工程创建(`project create --sdk-type spatial --template stage`)、SDK 6.2.8 模板获取、模拟器管理(emulator install/create)、安装启动(`app install/launch`)、截图(`capture screenshot --spatial`)、语义树验证(`interact query/act`)、相机控制(`camera move`) |
 | **uv + Pillow 脚本** | 提交素材草稿程序化生成(`tools/gen_assets.py`) |
 

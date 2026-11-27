@@ -70,6 +70,32 @@ class BodyFrameEstimatorTest {
     }
 
     @Test
+    fun `校准结果可以写成 JSON 再恢复`() {
+        val estimator = BodyFrameEstimator()
+        assertTrue(
+            estimator.calibrateFromTPose(
+                headPos = Vec3(0f, 1.6f, 0f),
+                wristR = Vec3(0.80f, 1.40f, 0f),
+                wristL = Vec3(-0.80f, 1.40f, 0f),
+            ),
+        )
+        val restored = BodyFrameEstimator()
+        assertTrue(restored.applyCalibration(estimator.toJson()))
+        assertEquals(estimator.armLength, restored.armLength, 1e-3f)
+        assertEquals(estimator.shoulderOffsetR.x, restored.shoulderOffsetR.x, 1e-3f)
+        assertEquals(estimator.shoulderOffsetR.y, restored.shoulderOffsetR.y, 1e-3f)
+    }
+
+    @Test
+    fun `坏的校准 JSON 不改肩位`() {
+        val estimator = BodyFrameEstimator()
+        assertFalse(estimator.applyCalibration("{"))
+        assertFalse(estimator.applyCalibration("""{"halfWidth":2.0,"shoulderY":-0.2,"shoulderZ":0,"armLength":0.6}"""))
+        assertFalse(estimator.isCalibrated)
+        assertEquals(0.18f, estimator.shoulderOffsetR.x, 1e-4f)
+    }
+
+    @Test
     fun `校准后 reset 恢复默认`() {
         val estimator = BodyFrameEstimator()
         estimator.calibrateFromTPose(

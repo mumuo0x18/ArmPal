@@ -30,6 +30,17 @@ class RepCounterTest {
     }
 
     @Test
+    fun `暂停的时间不计入顶点保持`() {
+        val c = counter()
+        c.onFrame(50f, 0)
+        c.onFrame(80f, 100)
+        c.compensatePause(10_000)
+        assertNull(c.onFrame(80f, 700))
+        assertNotNull(c.onFrame(80f, 10_620))
+        assertEquals(1, c.count)
+    }
+
+    @Test
     fun `未到目标角 不计次`() {
         val c = counter()
         c.onFrame(0f, 0)

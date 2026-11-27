@@ -1,8 +1,19 @@
 package cn.armpal.rehab.windows
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import cn.armpal.rehab.session.FeedbackLevel
 import cn.armpal.rehab.tracking.TrackingStatus
+
+/**
+ * 侧窗和报告窗的开关。Stage 和训练窗不在同一棵组合树里,所以放在这里共享。
+ */
+object PanelVisibility {
+    var correctOpen by mutableStateOf(true)
+    var reportOpen by mutableStateOf(true)
+}
 
 /** 适老高对比色板(深底 + 亮字,对比度按 WCAG 目标设计)。 */
 internal val PanelBackground = Color(0xF214171D)

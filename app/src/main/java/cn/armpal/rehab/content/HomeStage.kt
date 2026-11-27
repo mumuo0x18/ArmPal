@@ -8,7 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.armpal.rehab.analysis.ExerciseTemplate
+import cn.armpal.rehab.audio.SpatialCue
 import cn.armpal.rehab.audio.SpatialVoiceGuide
 import cn.armpal.rehab.anchor.AnchorManager
 import cn.armpal.rehab.data.SettingsStore
@@ -16,8 +20,10 @@ import cn.armpal.rehab.data.TrainingRepository
 import cn.armpal.rehab.data.toEntity
 import cn.armpal.rehab.session.FeedbackLevel
 import cn.armpal.rehab.session.TrainingSessionController
+import cn.armpal.rehab.tracking.PicoTrackingSource
 import cn.armpal.rehab.tracking.rememberTrackingSource
 import cn.armpal.rehab.windows.DisclaimerStore
+import cn.armpal.rehab.windows.PanelVisibility
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +48,7 @@ private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 fun HomeStage() {
     val navigator = LocalSpatialNavigator.current
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     TrainingSpotRing()
 
@@ -68,6 +75,12 @@ fun HomeStage() {
         SpatialVoiceGuide.init(context)
         SpatialVoiceGuide.enabled = SettingsStore.voiceEnabled(context).first()
         AnchorManager.restore(context)
+        SettingsStore.calibrationJson(context).first()?.let {
+            TrainingSessionController.applyStoredCalibration(it)
+        }
+        TrainingSessionController.calibrationSink = { json ->
+            ioScope.launch { SettingsStore.setCalibrationJson(context, json) }
+        }
     }
 
     // 语音触发:完成提示(逐条)+ 反馈等级变化(限频;演示模式同样出声,路演需要)
@@ -77,7 +90,11 @@ fun HomeStage() {
                 SpatialVoiceGuide.speak(s.lastMessage, throttleMs = 2500L)
             }
             when (s.feedback) {
-                FeedbackLevel.TOO_LOW -> SpatialVoiceGuide.speak("抬得有点低,再抬高一点", throttleMs = 8000L)
+                FeedbackLevel.TOO_LOW -> {
+                    SpatialVoiceGuide.speak("抬得有点低,再抬高一点", throttleMs = 8000L)
+                    SpatialCue.play()
+                }
+                FeedbackLevel.GOOD -> SpatialCue.play()
                 FeedbackLevel.PARTIAL -> SpatialVoiceGuide.speak("快到了,再抬高一点", throttleMs = 8000L)
                 else -> Unit
             }
@@ -98,6 +115,28 @@ fun HomeStage() {
 
     // 追踪数据源(含权限巡检/授权后重启/无真机自动演示兜底)
     val source = rememberTrackingSource()
+
+    // 退到后台先把已完成次数落库并停语音;回来后 Provider 和语音重新接上。
+    DisposableEffect(lifecycleOwner, source) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    TrainingSessionController.pause()
+                    SpatialVoiceGuide.stop()
+                }
+
+                Lifecycle.Event.ON_RESUME -> {
+                    (source as? PicoTrackingSource)?.ensureStarted()
+                    SpatialVoiceGuide.init(context)
+                    TrainingSessionController.resume()
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // 用户切换动作:重新绑定会话(rebind 幂等)并持久化选择
     LaunchedEffect(ExerciseSelection.currentId, DisclaimerStore.accepted) {
@@ -127,12 +166,17 @@ fun HomeStage() {
     // - 已确认(true):训练主窗保持,再开侧窗/报告窗(顺序打开才能用 placement 相对摆放)
     //   trainingOpened 防止重复 open 产生第二个同名窗口
     var trainingOpened by remember { mutableStateOf(false) }
+    var correctOpened by remember { mutableStateOf(false) }
+    var reportOpened by remember { mutableStateOf(false) }
+    var sideWindowsAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(DisclaimerStore.accepted) {
         when (DisclaimerStore.accepted) {
             null -> return@LaunchedEffect
             false -> {
-                navigator.openWindowContainer("training")
-                trainingOpened = true
+                if (!trainingOpened) {
+                    navigator.openWindowContainer("training")
+                    trainingOpened = true
+                }
             }
 
             true -> {
@@ -141,10 +185,27 @@ fun HomeStage() {
                     trainingOpened = true
                     delay(600)
                 }
-                navigator.openWindowContainer("correct")
-                delay(600)
-                navigator.openWindowContainer("report")
+                sideWindowsAllowed = true
             }
+        }
+    }
+    // 侧窗和报告窗可以关掉再打开。重复 open 会多出一个同名窗口,所以只在状态变化时调一次。
+    LaunchedEffect(sideWindowsAllowed, PanelVisibility.correctOpen, PanelVisibility.reportOpen) {
+        if (!sideWindowsAllowed) return@LaunchedEffect
+        if (PanelVisibility.correctOpen && !correctOpened) {
+            navigator.openWindowContainer("correct")
+            correctOpened = true
+            delay(600)
+        } else if (!PanelVisibility.correctOpen && correctOpened) {
+            navigator.closeWindowContainer("correct")
+            correctOpened = false
+        }
+        if (PanelVisibility.reportOpen && !reportOpened) {
+            navigator.openWindowContainer("report")
+            reportOpened = true
+        } else if (!PanelVisibility.reportOpen && reportOpened) {
+            navigator.closeWindowContainer("report")
+            reportOpened = false
         }
     }
 }

@@ -44,6 +44,10 @@ object TrainingSessionController {
     @Volatile
     var sessionSink: ((SessionRecord) -> Unit)? = null
 
+    /** 校准成功后把 JSON 交给 HomeStage 写入 DataStore。 */
+    @Volatile
+    var calibrationSink: ((String) -> Unit)? = null
+
     @Volatile
     private var source: TrackingSource? = null
     private var estimator = BodyFrameEstimator()
@@ -64,6 +68,19 @@ object TrainingSessionController {
     private var symmetrySamples = mutableListOf<Float>()
     private var repTrajectory = mutableListOf<Vec3>()
     private var templatePoints: List<Vec3> = emptyList()
+    private var paused = false
+    private var pausedAtMs = 0L
+    private var storedCalibrationJson: String? = null
+    private var calibrationEndMs = 0L
+    private var calibrationHead: Vec3? = null
+    private var calibrationWristR: Vec3? = null
+    private var calibrationWristL: Vec3? = null
+    private var calibrationYaw = 0f
+    private var calibrationSamples = 0
+    /** 已经写入数据库的次数。再次落库只写增量,避免暂停后续练被算两次。 */
+    private var persistedReps = 0
+    private var persistedDurationSec = 0
+    private var demoNoted = false
 
     /** 绑定数据源与动作模板(幂等:同一 source + 同一动作不重复启动)。 */
     fun bind(newSource: TrackingSource, newExercise: ExerciseTemplate) {
@@ -71,7 +88,10 @@ object TrainingSessionController {
         loop?.cancel()
         source = newSource
         exercise = newExercise
+        paused = false
+        calibrationEndMs = 0L
         estimator = BodyFrameEstimator()
+        storedCalibrationJson?.let { estimator.applyCalibration(it) }
         counter = RepCounter(newExercise.targetElevationDeg, newExercise.holdMs)
         lastHandMs = 0L
         resetSessionCounters()
@@ -87,6 +107,7 @@ object TrainingSessionController {
             tracking = TrackingStatus.WAITING,
             sessionStartedAtMs = SystemClock.elapsedRealtime(),
             lastMessage = "跟着示范慢慢抬臂",
+            calibration = if (estimator.isCalibrated) CalibrationPhase.OK else CalibrationPhase.IDLE,
         )
         loop = scope.launch {
             while (isActive) {
@@ -106,11 +127,100 @@ object TrainingSessionController {
         counter = null
     }
 
+    /** 暂停计次。已完成的次数先落库,回来后接着练,不会把同一段再记一遍。 */
+    fun pause() {
+        if (paused) return
+        paused = true
+        pausedAtMs = SystemClock.elapsedRealtime()
+        checkpoint("pause")
+        _state.update { it.copy(paused = true, lastMessage = "已暂停,回来后接着练") }
+    }
+
+    /** 继续计次。暂停的这段时间不计入顶点保持。 */
+    fun resume() {
+        if (!paused) return
+        val gap = (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
+        paused = false
+        pausedAtMs = 0L
+        counter?.compensatePause(gap)
+        if (lastHandMs > 0L) lastHandMs += gap
+        _state.update { it.copy(paused = false, lastMessage = "继续") }
+    }
+
+    /** 组间休息时直接开始下一组。 */
+    fun skipRest() {
+        if (restingSecLeft <= 0) return
+        beginNextSet()
+    }
+
+    /**
+     * 结束本场。有未落库的次数就写入;没有次数也停止继续计数,
+     * 避免演示脚本在评委看完之后还在后台把次数往上加。
+     */
+    fun endSession() {
+        val ex = exercise
+        val src = source
+        if (ex != null && src != null) {
+            emitRecord(ex, src, finalize = true, reason = "end")
+        } else {
+            sessionRecorded = true
+        }
+        restingSecLeft = 0
+        _state.update {
+            it.copy(
+                sessionCompleted = true,
+                restingSecLeft = 0,
+                paused = paused,
+                demoSessionsToday = demoSessionsToday,
+                lastMessage = "本场已结束,点重新开始再来一次",
+            )
+        }
+    }
+
+    /**
+     * 采 3 秒侧平举。演示轨迹不是真人,拒绝校准,避免把脚本几何写进肩位。
+     */
+    fun startCalibration() {
+        val src = source
+        if (src == null || src.isDemo) {
+            _state.update {
+                it.copy(
+                    calibration = CalibrationPhase.FAILED,
+                    calibrationProgress = 0f,
+                    lastMessage = "真实手势下才可校准",
+                )
+            }
+            return
+        }
+        calibrationSamples = 0
+        calibrationHead = null
+        calibrationWristR = null
+        calibrationWristL = null
+        calibrationEndMs = SystemClock.elapsedRealtime() + CALIBRATION_MS
+        _state.update {
+            it.copy(
+                calibration = CalibrationPhase.SAMPLING,
+                calibrationProgress = 0f,
+                lastMessage = "双臂侧平举,保持 3 秒",
+            )
+        }
+    }
+
+    /** 启动时恢复上次校准。坏数据忽略,肩位保持默认。 */
+    fun applyStoredCalibration(json: String) {
+        if (json.isBlank()) return
+        storedCalibrationJson = json
+        if (estimator.applyCalibration(json)) {
+            _state.update { it.copy(calibration = CalibrationPhase.OK) }
+        }
+    }
+
     /** 重新开始(未落库的有效数据先落库,再清零)。 */
     fun reset() {
         flushSessionIfPending(reason = "reset")
         counter?.reset()
         resetSessionCounters()
+        paused = false
         _state.update {
             it.copy(
                 repsDone = 0,
@@ -124,6 +234,7 @@ object TrainingSessionController {
                 totalReps = 0,
                 sessionAvgQuality = -1f,
                 sessionCompleted = false,
+                paused = false,
             )
         }
     }
@@ -139,6 +250,9 @@ object TrainingSessionController {
         qualitySamples.clear()
         symmetrySamples.clear()
         repTrajectory.clear()
+        persistedReps = 0
+        persistedDurationSec = 0
+        demoNoted = false
     }
 
     private fun tick() {
@@ -148,6 +262,8 @@ object TrainingSessionController {
 
         val now = SystemClock.elapsedRealtime()
         val frame = src.currentFrame(now)
+        if (calibrationEndMs != 0L) sampleCalibration(frame, now)
+        if (paused) return
         val isNeck = HeadMetrics.isNeckExercise(ex.targetJoint)
         // 有效信号:臂部动作看双手,颈部动作看头显姿态
         val hasSignal = frame.hasHands || (isNeck && frame.hasHead)
@@ -194,19 +310,7 @@ object TrainingSessionController {
                 lastRestTickMs = now
             }
             if (restingSecLeft == 0) {
-                counter.reset()
-                setIndex++
-                _state.update {
-                    it.copy(
-                        restingSecLeft = 0,
-                        restingTotalSec = 0,
-                        setIndex = setIndex,
-                        repsDone = 0,
-                        phase = cn.armpal.rehab.analysis.RepPhase.IDLE,
-                        feedback = FeedbackLevel.WAITING,
-                        lastMessage = "开始第 ${setIndex + 1} 组",
-                    )
-                }
+                beginNextSet()
                 return
             }
             _state.update {
@@ -314,6 +418,66 @@ object TrainingSessionController {
         }
     }
 
+    private fun beginNextSet() {
+        val counter = counter ?: return
+        counter.reset()
+        setIndex++
+        restingSecLeft = 0
+        restingTotalSec = 0
+        _state.update {
+            it.copy(
+                restingSecLeft = 0,
+                restingTotalSec = 0,
+                setIndex = setIndex,
+                repsDone = 0,
+                phase = cn.armpal.rehab.analysis.RepPhase.IDLE,
+                feedback = FeedbackLevel.WAITING,
+                lastMessage = "开始第 ${setIndex + 1} 组",
+            )
+        }
+    }
+
+    private fun sampleCalibration(frame: cn.armpal.rehab.tracking.TrackingFrame, now: Long) {
+        if (calibrationEndMs == 0L) return
+        val head = frame.headWorld
+        val right = frame.wristRWorld
+        val left = frame.wristLWorld
+        if (head != null && right != null && left != null) {
+            calibrationHead = head
+            calibrationWristR = right
+            calibrationWristL = left
+            calibrationYaw = frame.headYawRad
+            calibrationSamples++
+        }
+        val remaining = (calibrationEndMs - now).coerceAtLeast(0L)
+        val progress = 1f - remaining.toFloat() / CALIBRATION_MS
+        if (now < calibrationEndMs) {
+            _state.update {
+                it.copy(calibration = CalibrationPhase.SAMPLING, calibrationProgress = progress)
+            }
+            return
+        }
+        calibrationEndMs = 0L
+        val sampledHead = calibrationHead
+        val sampledRight = calibrationWristR
+        val sampledLeft = calibrationWristL
+        val ok = calibrationSamples >= 10 && sampledHead != null && sampledRight != null &&
+            sampledLeft != null &&
+            estimator.calibrateFromTPose(sampledHead, sampledRight, sampledLeft, calibrationYaw)
+        if (ok) {
+            val json = estimator.toJson()
+            storedCalibrationJson = json
+            calibrationSink?.invoke(json)
+        }
+        _state.update {
+            it.copy(
+                calibration = if (ok) CalibrationPhase.OK else CalibrationPhase.FAILED,
+                calibrationProgress = if (ok) 1f else 0f,
+                lastMessage = if (ok) "肩位已校准" else "这次没测准,按原来的肩位继续",
+            )
+        }
+    }
+
     /**
      * 对刚完成的一次重复做质量评分,并清空轨迹缓冲。
      * 模板用理想抬臂弧,不用 exercises.json 里那条和角度语义不一致的折线。
@@ -351,57 +515,67 @@ object TrainingSessionController {
 
     /** 全部组数完成:构建会话记录并落库。 */
     private fun finishSession(ex: ExerciseTemplate, src: TrackingSource) {
-        if (sessionRecorded) return
-        sessionRecorded = true
-        val startedAt = _state.value.sessionStartedAtMs
-        val durationSec = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(0)
-        val record = SessionRecord(
-            exerciseId = ex.id,
-            exerciseName = ex.name,
-            reps = totalReps,
-            targetReps = ex.reps * ex.sets,
-            maxElevationDeg = maxElevation,
-            avgQuality = sessionAvgQuality(),
-            symmetryDeg = avgSymmetry(),
-            durationSec = durationSec,
-            setsDone = setIndex + 1,
-            demoMode = src.isDemo,
-            createdAtMs = System.currentTimeMillis(),
-        )
+        emitRecord(ex, src, finalize = true, reason = "complete")
         _state.update { it.copy(sessionCompleted = true) }
-        if (record.demoMode) demoSessionsToday++ // 演示数据不落库,仅内存计数
-        sessionSink?.invoke(record)
-        Log.i(TAG, "session completed: reps=${record.reps} quality=${record.avgQuality}")
     }
 
     /** 退出/重置时,若本场有有效次数且未落库,按部分完成落库。 */
     private fun flushSessionIfPending(reason: String) {
         val ex = exercise ?: return
         val src = source ?: return
-        if (sessionRecorded || totalReps <= 0) return
-        sessionRecorded = true
+        emitRecord(ex, src, finalize = false, reason = reason)
+    }
+
+    /** 暂停时只把新增次数落库,本场仍可继续。 */
+    private fun checkpoint(reason: String) {
+        val ex = exercise ?: return
+        val src = source ?: return
+        emitRecord(ex, src, finalize = false, reason = reason)
+    }
+
+    /**
+     * 只写出 [persistedReps] 之后新增的次数。
+     * finalize 为 true 时本场不再继续计数;没有新次数则什么都不写。
+     */
+    private fun emitRecord(
+        ex: ExerciseTemplate,
+        src: TrackingSource,
+        finalize: Boolean,
+        reason: String,
+    ) {
+        val delta = totalReps - persistedReps
         val startedAt = _state.value.sessionStartedAtMs
         val durationSec = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(0)
-        val record = SessionRecord(
-            exerciseId = ex.id,
-            exerciseName = ex.name,
-            reps = totalReps,
-            targetReps = ex.reps * ex.sets,
-            maxElevationDeg = maxElevation,
-            avgQuality = sessionAvgQuality(),
-            symmetryDeg = avgSymmetry(),
-            durationSec = durationSec,
-            setsDone = setIndex + if (counter?.count ?: 0 > 0) 1 else 0,
-            demoMode = src.isDemo,
-            createdAtMs = System.currentTimeMillis(),
-        )
-        sessionSink?.invoke(record)
-        if (record.demoMode) demoSessionsToday++ // 演示数据不落库,仅内存计数
-        Log.i(TAG, "session flushed ($reason): reps=${record.reps}")
+        val deltaDuration = (durationSec - persistedDurationSec).coerceAtLeast(0)
+        if (delta > 0) {
+            val record = SessionRecord(
+                exerciseId = ex.id,
+                exerciseName = ex.name,
+                reps = delta,
+                targetReps = ex.reps * ex.sets,
+                maxElevationDeg = maxElevation,
+                avgQuality = sessionAvgQuality(),
+                symmetryDeg = avgSymmetry(),
+                durationSec = deltaDuration,
+                setsDone = setIndex + if ((counter?.count ?: 0) > 0) 1 else 0,
+                demoMode = src.isDemo,
+                createdAtMs = System.currentTimeMillis(),
+            )
+            sessionSink?.invoke(record)
+            persistedReps = totalReps
+            persistedDurationSec = durationSec
+            if (record.demoMode && !demoNoted) {
+                demoSessionsToday++
+                demoNoted = true
+            }
+            Log.i(TAG, "session $reason: delta=${record.reps}")
+        }
+        if (finalize) sessionRecorded = true
     }
 
     private const val TAG = "TrainingSession"
     private const val FRAME_INTERVAL_MS = 33L
+    private const val CALIBRATION_MS = 3000L
     private const val LOST_GRACE_MS = 500L
     private const val REST_TICK_MS = 1000L
     private const val TRAJECTORY_CAP = 150

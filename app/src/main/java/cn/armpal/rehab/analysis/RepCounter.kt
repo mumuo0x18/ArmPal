@@ -87,6 +87,14 @@ class RepCounter(
         return null
     }
 
+    /**
+     * 暂停期间流逝的时间不计入顶点保持。
+     * 否则暂停 3 秒再回来,会把没保持住的动作算成一次。
+     */
+    fun compensatePause(gapMs: Long) {
+        if (gapMs > 0 && phase == RepPhase.HOLD) holdStartMs += gapMs
+    }
+
     /** 重置(新组开始)。 */
     fun reset() {
         phase = RepPhase.IDLE

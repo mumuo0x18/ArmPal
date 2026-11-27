@@ -4,6 +4,14 @@ import cn.armpal.rehab.analysis.ExerciseTemplate
 import cn.armpal.rehab.analysis.RepPhase
 import cn.armpal.rehab.tracking.TrackingStatus
 
+/** 肩位校准进度。失败时沿用上一次成功的肩位,没有则用默认值。 */
+enum class CalibrationPhase {
+    IDLE,
+    SAMPLING,
+    OK,
+    FAILED,
+}
+
 /** 实时反馈等级(UI 颜色/文案的单一来源)。 */
 enum class FeedbackLevel {
     /** 还没有可用数据 / 未开始。 */
@@ -76,6 +84,12 @@ data class SessionState(
     val headSwingDeg: Float? = null,
     /** 今日已完成的演示会话数(演示数据不落库,仅内存计数)。 */
     val demoSessionsToday: Int = 0,
+    /** 退到后台或手动暂停时为 true,期间不计次。 */
+    val paused: Boolean = false,
+    /** 肩位校准阶段。 */
+    val calibration: CalibrationPhase = CalibrationPhase.IDLE,
+    /** 校准采样进度 0..1。 */
+    val calibrationProgress: Float = 0f,
 ) {
     /** 进度 0..1(按目标次数,当前组)。 */
     val progress: Float

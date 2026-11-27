@@ -1,9 +1,16 @@
 package cn.armpal.rehab.windows
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -14,9 +21,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.armpal.rehab.audio.SpatialCue
 import cn.armpal.rehab.audio.SpatialVoiceGuide
 import cn.armpal.rehab.data.CardExporter
 import cn.armpal.rehab.data.DailyCardData
@@ -37,6 +46,41 @@ import java.time.LocalDate
  * 数据在本机处理,不上传云端(PRD §5)。
  */
 @Composable
+private fun WeekBars(days: List<WeekAggregator.DayReps>) {
+    val peak = days.maxOf { it.reps }.coerceAtLeast(1)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        days.forEach { day ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(72.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(TrackBackground),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight((day.reps.toFloat() / peak).coerceIn(0f, 1f))
+                            .background(if (day.today) AccentGreen else AccentBlue),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = day.date.substring(5),
+                    fontSize = 12.sp,
+                    color = if (day.today) TextPrimary else TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ReportWindow() {
     val state by TrainingSessionController.state.collectAsState()
     val context = LocalContext.current
@@ -48,6 +92,7 @@ fun ReportWindow() {
     LaunchedEffect(Unit) {
         voiceOn = SettingsStore.voiceEnabled(context).first()
         SpatialVoiceGuide.enabled = voiceOn
+        SpatialCue.enabled = voiceOn
     }
 
     var weekly by remember { mutableStateOf<WeekAggregator.WeeklyReport?>(null) }
@@ -115,6 +160,8 @@ fun ReportWindow() {
             fontSize = 20.sp,
             color = TextPrimary,
         )
+        Spacer(Modifier.height(8.dp))
+        WeekBars(WeekAggregator.dailyReps(recent))
         Spacer(Modifier.height(6.dp))
         val realCount = todaySessions.size
         Text(
@@ -139,6 +186,7 @@ fun ReportWindow() {
                 onClick = {
                     voiceOn = !voiceOn
                     SpatialVoiceGuide.enabled = voiceOn
+                    SpatialCue.enabled = voiceOn
                     scope.launch { SettingsStore.setVoiceEnabled(context, voiceOn) }
                 },
             ) {

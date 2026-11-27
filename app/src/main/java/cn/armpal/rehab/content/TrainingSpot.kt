@@ -1,8 +1,11 @@
 package cn.armpal.rehab.content
 
+import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import cn.armpal.rehab.audio.SpatialCue
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
@@ -25,14 +28,33 @@ import kotlin.math.sin
  */
 @Composable
 fun TrainingSpotRing() {
+    val context = LocalContext.current
     SpatialView(modifier = Modifier.fillMaxSize()) { content, _ ->
         val beads = runCatching { placeRing { content.addEntity(it) } }.getOrNull() ?: return@SpatialView
+        val cue = runCatching { placeCue(context) { content.addEntity(it) } }
+            .onFailure { Log.w("TrainingSpot", "cue anchor skipped", it) }
+            .getOrNull()
         try {
             while (true) delay(1_000)
         } finally {
+            SpatialCue.release()
+            cue?.let { runCatching { it.destroy(recursively = true) } }
             beads.forEach { runCatching { it.destroy(recursively = true) } }
         }
     }
+}
+
+/** 提示音挂在身体左侧,和纠正侧窗同一边。挂不上就没有声音。 */
+private fun placeCue(context: android.content.Context, register: (Entity) -> Unit): Entity {
+    val anchor = Entity()
+    anchor.components[TransformComponent::class.java] = TransformComponent(
+        Vector3(-0.55f, 1.15f, -0.9f),
+        EulerAngles(0f, 0f, 0f),
+        Vector3(0.02f, 0.02f, 0.02f),
+    )
+    register(anchor)
+    SpatialCue.attach(context, anchor)
+    return anchor
 }
 
 private fun placeRing(register: (Entity) -> Unit): List<Entity> {

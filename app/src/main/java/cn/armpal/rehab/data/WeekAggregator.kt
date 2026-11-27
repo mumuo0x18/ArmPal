@@ -62,5 +62,24 @@ object WeekAggregator {
     /** 近 7 天的起始日期(含)。 */
     fun weekStartDate(today: LocalDate = LocalDate.now()): LocalDate = today.minusDays(6)
 
+    /**
+     * 报告窗的 7 根柱。缺失日补 0,演示记录不计入。
+     * 顺序从 6 天前到今天。
+     */
+    fun dailyReps(
+        sessions: List<TrainingSessionEntity>,
+        today: LocalDate = LocalDate.now(),
+    ): List<DayReps> = (6 downTo 0).map { ago ->
+        val date = today.minusDays(ago.toLong())
+        val key = date.format(ISO)
+        DayReps(
+            date = key,
+            reps = sessions.filter { it.date == key && !it.demoMode }.sumOf { it.reps },
+            today = ago == 0,
+        )
+    }
+
+    data class DayReps(val date: String, val reps: Int, val today: Boolean)
+
     private val ISO: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 }

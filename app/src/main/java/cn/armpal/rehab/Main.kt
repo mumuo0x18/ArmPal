@@ -31,7 +31,7 @@ fun mainApp(scope: SpatialAppScope) =
         WindowContainer(
             id = "training",
             form = Form.Planar,
-            defaultSize = WindowContainerSize(width = 1080.dp, height = 760.dp, depth = 40.dp),
+            defaultSize = WindowContainerSize(width = 1080.dp, height = 980.dp, depth = 40.dp),
             placement = { Placement.none() },
         ) {
             PicoTheme {

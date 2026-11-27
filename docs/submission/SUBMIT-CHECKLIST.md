@@ -1,0 +1,41 @@
+# 臂伴占位提交清单
+
+提交人本人在官网操作。本文件不写报名凭证。
+
+## 这一版
+
+- 版本名:1.0.0
+- versionCode:2
+- 仓库:https://github.com/mumuo0x18/ArmPal
+- 分支:main
+- Commit ID:提交时在仓库执行 `git rev-parse HEAD`。不要把哈希写进这个文件,写进去会让哈希再变一次。
+- 单测:2026-11-28,59 个,0 失败
+- debug APK sha256:`853bb1a38df80bef3186aa54a0d72169edb9eb8bf4d08344a19aebce393561ec`
+- release APK sha256:`4fe9c462c2b8f9e8029ddcf868a95ce1da4b8e91ef0053c75814ca12ea42c3fc`
+- APK 路径(不入库):`app/build/outputs/apk/debug/app-debug.apk`、`app/build/outputs/apk/release/app-release.apk`
+- release 使用 debug 签名,只为评审安装
+
+## 材料
+
+- [x] 可安装包
+- [x] 公开 GitHub 仓库
+- [ ] 与包对应的 Commit ID 已填进提交表
+- [x] 一句话简介、应用简介、操作说明(`submission-copy.md`)
+- [x] 图标 1024×1024 JPG(`tools/assets_out/icon_1024.jpg`)
+- [x] 海报 2560×1440 与 1024×1024(`tools/assets_out/`)
+- [x] 详情图 2560×1440
+- [x] AI 使用说明(`docs/AI-USAGE.md`)
+- [ ] 宣传视频仍是 11/14 的 88 秒片,未包含本版训练窗按钮和 7 日柱
+- [ ] 图标和海报仍是程序化草稿
+
+## 已知限制(提交说明里照实写)
+
+- 没有真机。锚点 5 米找回、空间提示音方向、真实手势精度都还没验。
+- 演示模式会在 6 秒无手势后自动开始,界面标明演示,不写入统计。
+- 本版还没重跑 30 分钟 soak。上一轮 soak 是 11/14 的旧包。
+
+## 提交人要做的
+
+1. 用报名凭证在官网提交当前 debug 或 release 包。
+2. 把本文件的 Commit ID 填进表单。
+3. 12/18 前用最终材料覆盖。12/19 09:00 后不能再改功能。

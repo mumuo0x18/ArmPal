@@ -84,6 +84,32 @@ class BodyFrameEstimator {
         return true
     }
 
+    /**
+     * 把当前肩位写成可放进 DataStore 的 JSON。
+     * 只存半肩宽、肩高、前后偏移和臂长,不存某一帧的世界坐标。
+     */
+    fun toJson(): String =
+        "{\"halfWidth\":${shoulderOffsetR.x},\"shoulderY\":${shoulderOffsetR.y}," +
+            "\"shoulderZ\":${shoulderOffsetR.z},\"armLength\":$armLength}"
+
+    /**
+     * 恢复上次校准。JSON 缺字段或超出合理范围时返回 false,不改当前肩位。
+     */
+    fun applyCalibration(json: String): Boolean {
+        val half = json.readFloat("halfWidth") ?: return false
+        val y = json.readFloat("shoulderY") ?: return false
+        val z = json.readFloat("shoulderZ") ?: return false
+        val arm = json.readFloat("armLength") ?: return false
+        if (half !in MIN_HALF_WIDTH..MAX_HALF_WIDTH) return false
+        if (y !in -0.8f..0.4f || z !in -0.5f..0.5f) return false
+        if (arm !in MIN_ARM_LENGTH..MAX_ARM_LENGTH) return false
+        shoulderOffsetR = Vec3(half, y, z)
+        shoulderOffsetL = Vec3(-half, y, z)
+        armLength = arm
+        isCalibrated = true
+        return true
+    }
+
     /** 恢复默认(校准失败/用户要求重置)。 */
     fun resetToDefaults() {
         shoulderOffsetR = Vec3(+DEFAULT_HALF_WIDTH, -0.20f, 0f)
@@ -106,3 +132,11 @@ class BodyFrameEstimator {
         private const val MAX_WRIST_SPAN = 1.80f
     }
 }
+
+private fun String.readFloat(key: String): Float? =
+    Regex(""""$key"\s*:\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)""")
+        .find(this)
+        ?.groupValues
+        ?.get(1)
+        ?.toFloatOrNull()
+        ?.takeIf { it.isFinite() }

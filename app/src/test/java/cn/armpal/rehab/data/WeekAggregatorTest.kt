@@ -93,6 +93,25 @@ class WeekAggregatorTest {
     }
 
     @Test
+    fun `7日柱 缺的日子补0 演示不计入`() {
+        val bars = WeekAggregator.dailyReps(
+            listOf(
+                session(today.toString(), 4),
+                session(today.minusDays(2).toString(), 3),
+                session(today.minusDays(2).toString(), 1),
+                session(today.toString(), 9, demo = true),
+            ),
+            today,
+        )
+        assertEquals(7, bars.size)
+        assertEquals(true, bars.last().today)
+        assertEquals(4, bars.last().reps)
+        assertEquals(4, bars[4].reps)
+        assertEquals(0, bars[5].reps)
+        assertEquals(today.minusDays(6).toString(), bars.first().date)
+    }
+
+    @Test
     fun `时长与最高角度聚合`() {
         val r = WeekAggregator.aggregate(
             listOf(
