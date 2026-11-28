@@ -82,14 +82,30 @@ def windows_row(d, x, y, scale=1.0):
     d.text((x - 150*scale, y + 120*scale), "再抬高一点", font=font(int(52*scale)), fill=AMBER)
 
 
+def poster_square(path):
+    w = h = 1024
+    img = vgrad(w, h, BG, BG2)
+    d = ImageDraw.Draw(img)
+    d.text((72, 90), "臂伴", font=font(120), fill=WHITE)
+    d.text((78, 230), "ArmPal", font=font(54), fill=GREEN)
+    d.text((78, 320), "蓝臂示范,白臂是你", font=font(40), fill=WHITE)
+    d.text((78, 390), "抬不到目标就变黄,不计数", font=font(36), fill=GRAY)
+    for i, txt in enumerate(("三窗", "纠正", "7 日")):
+        y = 520 + i * 120
+        rounded(d, [78, y, 520, y + 88], 24, outline=(GREEN, BLUE, AMBER)[i], width=3)
+        d.text((110, y + 18), txt, font=font(40), fill=WHITE)
+    d.arc([620, 180, 960, 520], start=180, end=270, fill=GREEN, width=18)
+    img.convert("RGB").save(path, quality=92)
+
+
 def poster_169(path, w=2560, h=1440):
     img = vgrad(w, h, BG, BG2)
     d = ImageDraw.Draw(img)
     d.text((140, 120), "臂伴 ArmPal", font=font(120), fill=WHITE)
     d.text((145, 260), "给爸妈的空间康复陪伴", font=font(72), fill=GREEN)
-    d.text((145, 370), "真人比例示范 · 手势实时纠正 · 子女远程安心", font=font(48), fill=GRAY)
+    d.text((145, 370), "蓝臂示范 · 手势实时纠正 · 家属看得到今天练了", font=font(48), fill=GRAY)
     windows_row(d, w/2 + 60, 900)
-    for i, (txt, c) in enumerate((("三窗训练", GREEN), ("26 关节纠正", BLUE), ("打卡 streak", AMBER))):
+    for i, (txt, c) in enumerate((("三窗训练", GREEN), ("26 关节纠正", BLUE), ("7 日记录", AMBER))):
         cx = 260 + i * 380
         rounded(d, [cx, h - 170, cx + 330, h - 80], 30, outline=c, width=3)
         d.text((cx + 40, h - 155), txt, font=font(44), fill=WHITE)
@@ -118,7 +134,7 @@ def detail():
 
 arm_icon(1024)
 poster_169(os.path.join(OUT, "poster_2560x1440.jpg"))
-poster_169(os.path.join(OUT, "poster_1024.jpg"), 1024, 1024)
+poster_square(os.path.join(OUT, "poster_1024.jpg"))
 detail()
 for f in sorted(os.listdir(OUT)):
     p = os.path.join(OUT, f)
