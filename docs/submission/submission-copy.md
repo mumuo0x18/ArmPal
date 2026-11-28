@@ -66,5 +66,5 @@
 - [x] 海报 16:9 2560×1440 + 1:1 1024×1024(189KB/104KB)
 - [x] 详情页图 ≥1 张(detail_2560x1440.jpg,239KB)
 - [x] AI 工具使用说明(docs/AI-USAGE.md)
-- [ ] 详情页宣传视频(2 分钟,建议)
+- [x] 说明片 `docs/video/armpal-demo-1.0.0.mp4`(54 秒,1920×1080)。它是 11/28 模拟器静帧加旁白,片头已说明不是连续录像。旧的 88 秒片仍在 `docs/video/armpal-demo-final.mp4`
 - [ ] 素材终稿(当前为程序化草稿,可自行替换后重跑 tools/gen_assets.py)

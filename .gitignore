@@ -35,6 +35,7 @@ google-services.json
 
 # PICO CLI / local artifacts
 .pico-cli/
+docs/video/build-1.0.0/
 screenshot-*.png
 node_modules/
 
