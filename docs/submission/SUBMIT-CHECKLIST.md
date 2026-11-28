@@ -11,7 +11,8 @@
 - Commit ID:提交时在仓库执行 `git rev-parse HEAD`。不要把哈希写进这个文件,写进去会让哈希再变一次。
 - 单测:2026-11-28,59 个,0 失败
 - debug APK sha256:`06f029a29d78324531941fe209aa8eae5251f2b917b013f2c5665dc1242d75ab`
-- release APK sha256:`b2c582622ba9708a07b574403e21c6019b2b3a310aa63aa11d0bdfcacbdfc2d3`
+- release APK sha256:`51d0485e291249dccfd0c1509e7608213da31192c2e202185253cc70f683f303`
+- 这个 release 包是在 `fbb33fd5f3f95bc133841be487095cb247484c4c` 上打的。本清单如果再提交,只改文档,不要因此重打 APK。
 - APK 路径(不入库):`app/build/outputs/apk/debug/app-debug.apk`、`app/build/outputs/apk/release/app-release.apk`
 - release 使用 debug 签名,只为评审安装
 
