@@ -10,8 +10,8 @@
 - 分支:main
 - Commit ID:提交时在仓库执行 `git rev-parse HEAD`。不要把哈希写进这个文件,写进去会让哈希再变一次。
 - 单测:2026-11-28,59 个,0 失败
-- debug APK sha256:`853bb1a38df80bef3186aa54a0d72169edb9eb8bf4d08344a19aebce393561ec`
-- release APK sha256:`4fe9c462c2b8f9e8029ddcf868a95ce1da4b8e91ef0053c75814ca12ea42c3fc`
+- debug APK sha256:`06f029a29d78324531941fe209aa8eae5251f2b917b013f2c5665dc1242d75ab`
+- release APK sha256:`b2c582622ba9708a07b574403e21c6019b2b3a310aa63aa11d0bdfcacbdfc2d3`
 - APK 路径(不入库):`app/build/outputs/apk/debug/app-debug.apk`、`app/build/outputs/apk/release/app-release.apk`
 - release 使用 debug 签名,只为评审安装
 
@@ -32,7 +32,7 @@
 
 - 没有真机。锚点 5 米找回、空间提示音方向、真实手势精度都还没验。
 - 演示模式会在 6 秒无手势后自动开始,界面标明演示,不写入统计。
-- 本版还没重跑 30 分钟 soak。上一轮 soak 是 11/14 的旧包。
+- 2026-11-28 模拟器已装上 1.0.0 debug 包。语义树能读到三窗、7 日日期、暂停、重新开始、侧窗和报告开关。点「暂停」后出现「继续」；关掉侧窗后「动作纠正」消失，再打开后恢复。30 分钟 soak 正在这个进程上跑，结束前不能写成已通过。上一轮完整 soak 是 11/14 的旧包。
 
 ## 提交人要做的
 

@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -161,7 +163,9 @@ fun TrainingWindow() {
         }
         Spacer(Modifier.height(10.dp))
         ProgressBar(progress = state.progress)
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(12.dp))
+        SessionControls(state)
+        Spacer(Modifier.height(12.dp))
 
         Text(
             text = feedbackText(state.feedback),
@@ -205,8 +209,6 @@ fun TrainingWindow() {
             Text(text = "今日目标已完成 🎉", fontSize = 24.sp, color = AccentGreen)
             Spacer(Modifier.height(8.dp))
         }
-        SessionControls(state)
-        Spacer(Modifier.height(8.dp))
         Text(
             text = trackingText(state.tracking, state.demoMode),
             fontSize = 18.sp,
@@ -250,23 +252,15 @@ private fun SessionControls(state: cn.armpal.rehab.session.SessionState) {
     var confirmRestart by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.restingSecLeft > 0) {
-            Button(onClick = { TrainingSessionController.skipRest() }) {
-                Text(text = "跳过休息", fontSize = 16.sp)
-            }
+            NamedButton("跳过休息") { TrainingSessionController.skipRest() }
         }
         if (state.paused) {
-            Button(onClick = { TrainingSessionController.resume() }) {
-                Text(text = "继续", fontSize = 16.sp)
-            }
+            NamedButton("继续") { TrainingSessionController.resume() }
         } else if (!state.sessionCompleted) {
-            Button(onClick = { TrainingSessionController.pause() }) {
-                Text(text = "暂停", fontSize = 16.sp)
-            }
+            NamedButton("暂停") { TrainingSessionController.pause() }
         }
         if (!state.sessionCompleted && state.totalReps > 0) {
-            Button(onClick = { TrainingSessionController.endSession() }) {
-                Text(text = "结束本场", fontSize = 16.sp)
-            }
+            NamedButton("结束本场") { TrainingSessionController.endSession() }
         }
     }
     Spacer(Modifier.height(6.dp))
@@ -288,11 +282,11 @@ private fun SessionControls(state: cn.armpal.rehab.session.SessionState) {
     }
     Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { PanelVisibility.correctOpen = !PanelVisibility.correctOpen }) {
-            Text(text = if (PanelVisibility.correctOpen) "侧窗:开" else "侧窗:关", fontSize = 16.sp)
+        NamedButton(if (PanelVisibility.correctOpen) "侧窗:开" else "侧窗:关") {
+            PanelVisibility.correctOpen = !PanelVisibility.correctOpen
         }
-        Button(onClick = { PanelVisibility.reportOpen = !PanelVisibility.reportOpen }) {
-            Text(text = if (PanelVisibility.reportOpen) "报告:开" else "报告:关", fontSize = 16.sp)
+        NamedButton(if (PanelVisibility.reportOpen) "报告:开" else "报告:关") {
+            PanelVisibility.reportOpen = !PanelVisibility.reportOpen
         }
     }
 }
@@ -311,6 +305,16 @@ private fun CalibrationRow(state: cn.armpal.rehab.session.SessionState) {
         Button(onClick = { TrainingSessionController.startCalibration() }) {
             Text(text = "校准一下,更准(可选)", fontSize = 16.sp)
         }
+    }
+}
+
+@Composable
+private fun NamedButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = label },
+    ) {
+        Text(text = label, fontSize = 16.sp)
     }
 }
 
